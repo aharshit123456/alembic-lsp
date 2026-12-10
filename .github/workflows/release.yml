@@ -1,0 +1,36 @@
+# Push a tag like v0.1.0 to build the server for every platform and attach it to a GitHub release.
+# The Zed extension downloads these files, so their names must stay alembic-lsp-<target>.<ext>.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: aarch64-apple-darwin, os: macos-latest }
+          - { target: x86_64-apple-darwin, os: macos-latest }
+          - { target: x86_64-unknown-linux-gnu, os: ubuntu-latest }
+          - { target: aarch64-unknown-linux-gnu, os: ubuntu-24.04-arm }
+          - { target: x86_64-pc-windows-msvc, os: windows-latest }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup target add ${{ matrix.target }}
+      - run: cargo build --release --locked --manifest-path server/Cargo.toml --target ${{ matrix.target }}
+      - name: Package (macOS, Linux)
+        if: runner.os != 'Windows'
+        run: tar -czf alembic-lsp-${{ matrix.target }}.tar.gz -C server/target/${{ matrix.target }}/release alembic-lsp
+      - name: Package (Windows)
+        if: runner.os == 'Windows'
+        run: Compress-Archive -Path server/target/${{ matrix.target }}/release/alembic-lsp.exe -DestinationPath alembic-lsp-${{ matrix.target }}.zip
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: alembic-lsp-${{ matrix.target }}.*
